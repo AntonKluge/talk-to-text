@@ -1,0 +1,42 @@
+data_path:
+  type: "path"
+  path: "./data"
+
+transcription:
+  whisper_model: "large-v3"  # tiny, base, small, medium, large, large-v2, large-v3, large-v3-turbo
+  batch_size: 16
+
+# Providers: ollama, openai, google
+ai_summary:
+  provider: "ollama"
+  model: "llama3.1:8b"
+  base_url: "http://localhost:11434"
+  max_retries: 3
+  fallback_on_error: true
+
+ai_image:
+  provider: "ollama"
+  model: "llava:7b"
+  base_url: "http://localhost:11434"
+  max_retries: 3
+  fallback_on_error: true
+
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  date_format: "%Y-%m-%d %H:%M:%S"
+  log_dir: "logs"
+  log_file: "talk_to_text.log"
+  console_enabled: true
+  file_enabled: true
+  max_bytes: 10485760  # 10 MB
+  backup_count: 5
+
+debug:
+  slide_change_filter: false
+
+# API keys (prefer environment variables)
+# openai:
+#   api_key: ""
+# google:
+#   api_key: ""

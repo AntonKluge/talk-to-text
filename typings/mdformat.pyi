@@ -1,0 +1,3 @@
+from typing import Any
+
+def text(md: str, **kwargs: Any) -> str: ...

@@ -1,0 +1,31 @@
+{
+    "name": "python-poetry-gpu",
+    // Build from the custom Dockerfile in this folder
+    "build": {
+        "context": "..",
+        "dockerfile": "Dockerfile"
+    },
+
+    "workspaceFolder": "/workspace",
+
+    // Give the container direct access to the host's NVIDIA GPU
+    "runArgs": ["--gpus", "all"],
+
+    // Install project deps after the first build / on branch switch
+    "postCreateCommand": "poetry install --with dev",
+
+    "customizations": {
+      "vscode": {
+        "extensions": [
+          "ms-python.python",
+          "ms-python.vscode-pylance",
+          "ms-toolsai.jupyter",
+          "charliermarsh.ruff",
+          "njpwerner.autodocstring"
+        ],
+        "settings": {
+          "terminal.integrated.shell.linux": "/bin/bash"
+        }
+      }
+    }
+  }

@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conversion Report: {{ video_name }}</title>
+    <style>
+      :root {
+        --bg: #f8f9fa;
+        --surface: #ffffff;
+        --primary: #343a40;
+        --text: #212529;
+        --muted: #6c757d;
+        --border: #dee2e6;
+        --danger: #dc3545;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+        background-color: var(--bg);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      header.controls {
+        padding: 10px 20px;
+        background-color: var(--primary);
+        color: var(--surface);
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+      }
+      header.controls button {
+        padding: 8px 12px;
+        background-color: var(--border);
+        color: var(--text);
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+      }
+      header.controls button:hover {
+        background-color: var(--muted);
+      }
+      main.content-wrapper {
+        display: flex;
+        flex-grow: 1;
+        overflow-x: hidden; /* Never allow horizontal scrolling */
+        padding: 20px;
+        gap: 20px;
+      }
+      .column {
+        position: relative;
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        display: flex;
+        flex-direction: column;
+        flex: 1; /* Equal distribution by default */
+        min-width: 0; /* Allow columns to shrink below content size */
+        transition: box-shadow 0.3s, opacity 0.3s;
+        overflow: hidden; /* Prevent content from overflowing */
+      }
+      .column.dragging {
+        opacity: 0.5;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+      }
+      .column h3 {
+        margin: 0;
+        padding: 12px;
+        background-color: var(--border);
+        font-size: 1rem;
+        font-weight: 500;
+        text-align: center;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+      }
+      .column .delete-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 24px;
+        height: 24px;
+        background-color: var(--danger);
+        color: var(--surface);
+        border: none;
+        border-radius: 50%;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        z-index: 10;
+      }
+      .column .delete-btn:hover {
+        background-color: #c82333;
+      }
+      .column .resize-handle {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 6px;
+        height: 100%;
+        cursor: ew-resize;
+        background-color: transparent;
+        z-index: 15; /* Make sure it's above other elements */
+      }
+      /* Visual indicator when hovering over resize handle */
+      .column .resize-handle:hover {
+        background-color: rgba(0, 0, 0, 0.1);
+      }
+      .column.resizing {
+        user-select: none;
+      }
+      .column .column-content {
+        overflow-y: auto;
+        padding: 15px;
+        flex-grow: 1;
+        scrollbar-width: thin;
+        scrollbar-color: #adb5bd #e9ecef;
+        position: relative; /* Enable proper overflow behavior */
+        max-height: calc(100% - 45px); /* Account for header height */
+        margin-bottom: 0;
+      }
+      .column .column-content::-webkit-scrollbar {
+        width: 8px;
+      }
+      .column .column-content::-webkit-scrollbar-track {
+        background: #e9ecef;
+        border-radius: 4px;
+      }
+      .column .column-content::-webkit-scrollbar-thumb {
+        background-color: #adb5bd;
+        border-radius: 4px;
+      }
+      .column .column-content::-webkit-scrollbar-thumb:hover {
+        background-color: #868e96;
+      }
+      .column-item {
+        margin-bottom: 16px;
+        padding: 12px;
+        background-color: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        transition: transform 0.2s, box-shadow 0.2s;
+      }
+      .column-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+      }
+      .column-item img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 2px;
+      }
+      .time-info {
+        font-size: 0.8em;
+        color: var(--muted);
+        margin-bottom: 8px;
+        text-align: center;
+        font-weight: 500;
+      }
+      .column-header {
+        display: flex;
+        align-items: center;
+        background-color: var(--border);
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        position: relative;
+        z-index: 10; /* Ensure header stays above content */
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); /* Add shadow for visual separation */
+      }
+      .column-header h3 {
+        background-color: transparent;
+        flex-grow: 1;
+        margin: 0;
+        padding: 12px;
+        font-size: 1rem;
+        font-weight: 500;
+        text-align: center;
+        border-radius: 0;
+      }
+      .sync-control {
+        display: flex;
+        align-items: center;
+        margin-left: auto;
+        gap: 8px;
+        color: white;
+      }
+      .sync-control input {
+        width: 16px;
+        height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="controls">
+      <button data-type="slides">Add Slides</button>
+      <button data-type="transcribed">Add Transcribed</button>
+      <button data-type="cleaned">Add Cleaned</button>
+      <button data-type="summary">Add Summary</button>
+      <div class="sync-control">
+        <label for="sync-toggle">Sync Scrolling</label>
+        <input type="checkbox" id="sync-toggle" checked>
+      </div>
+    </header>
+    <main id="content-wrapper" class="content-wrapper"></main>
+    <script>
+      // Use the JSON data embedded from Python
+      const slidesData = {{ slides_json }};
+
+      let activeColumnContents = [];
+      let isScrolling = false;
+      const MAX_COLUMNS = 3;
+
+      // Item-based scroll synchronization
+      function syncToItem(sourceColumn, targetIndex) {
+        if (isScrolling) return;
+
+        try {
+          isScrolling = true;
+
+          // Clear all active item highlights first
+          document.querySelectorAll('.column-item.active-item').forEach(item => {
+            item.classList.remove('active-item');
+          });
+
+          // Get all items in the source column
+          const sourceItems = Array.from(sourceColumn.querySelectorAll('.column-item'));
+          if (!sourceItems.length) return;
+
+          // Find which item should be aligned (the one with matching index)
+          const sourceItem = sourceItems.find(item => parseInt(item.dataset.slideIndex) === targetIndex);
+          if (!sourceItem) return;
+
+          // Mark source item as active
+          sourceItem.classList.add('active-item');
+
+          // Get source item's position relative to viewport
+          const sourceRect = sourceItem.getBoundingClientRect();
+          const sourceContainerRect = sourceColumn.getBoundingClientRect();
+
+          // Account for the header height by adding a minimum offset
+          const headerHeight = sourceColumn.closest('.column').querySelector('.column-header').offsetHeight;
+          const minTopOffset = headerHeight + 5; // 5px buffer
+
+          // Calculate relative position with header adjustment
+          let relativeTop = sourceRect.top - sourceContainerRect.top;
+
+          // If the item would be hidden under the header, adjust it
+          if (relativeTop < minTopOffset) {
+            relativeTop = minTopOffset;
+          }
+
+          // Sync all other columns to show their corresponding item
+          activeColumnContents.forEach(column => {
+            if (column === sourceColumn) return;
+
+            const targetItem = column.querySelector(`.column-item[data-slide-index="${targetIndex}"]`);
+            if (!targetItem) return;
+
+            // Mark corresponding item as active
+            targetItem.classList.add('active-item');
+
+            // Account for the target column's header height
+            const targetHeaderHeight = column.closest('.column').querySelector('.column-header').offsetHeight;
+            const targetMinTopOffset = targetHeaderHeight + 5; // 5px buffer
+
+            // Calculate the adjusted scroll position
+            let scrollTop = targetItem.offsetTop - relativeTop;
+
+            // Ensure we don't scroll to a position that would hide content under the header
+            if (targetItem.offsetTop - scrollTop < targetMinTopOffset) {
+              scrollTop = targetItem.offsetTop - targetMinTopOffset;
+            }
+
+            // Smoothly scroll to the position using animation
+            smoothScrollTo(column, scrollTop);
+          });
+        } finally {
+          setTimeout(() => { isScrolling = false; }, 300); // Longer delay to allow animations to complete
+        }
+      }
+
+      // Smooth scrolling animation
+      function smoothScrollTo(element, targetScrollTop) {
+        const startScrollTop = element.scrollTop;
+        const distance = targetScrollTop - startScrollTop;
+        const duration = 300; // Animation duration in ms
+        let startTime = null;
+
+        function animation(currentTime) {
+          if (startTime === null) startTime = currentTime;
+          const timeElapsed = currentTime - startTime;
+          const progress = Math.min(timeElapsed / duration, 1);
+
+          // Easing function for smoother start/stop
+          const easeInOutCubic = progress =>
+            progress < 0.5
+              ? 4 * progress * progress * progress
+              : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+          const run = easeInOutCubic(progress);
+          element.scrollTop = startScrollTop + distance * run;
+
+          if (timeElapsed < duration) {
+            requestAnimationFrame(animation);
+          }
+        }
+
+        requestAnimationFrame(animation);
+      }
+
+      // Handle scroll with improved throttling
+      function handleScroll(e) {
+        if (isScrolling) return;
+
+        // Clear any existing timeout
+        clearTimeout(e.target._scrollTimeout);
+
+        // Only act after scrolling has stopped for a short period
+        e.target._scrollTimeout = setTimeout(() => {
+          if (!document.getElementById('sync-toggle').checked) return;
+          const targetIndex = getMostVisibleItemIndex(e.target);
+          syncToItem(e.target, targetIndex);
+        }, 150); // Reduced delay for better responsiveness
+      }
+
+      function formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+      }
+
+      function getColumnTitle(type) {
+        switch (type) {
+          case "slides":
+            return "🖼️ Slides";
+          case "transcribed":
+            return "🎤 Transcribed";
+          case "cleaned":
+            return "✨ Cleaned";
+          case "summary":
+            return "📝 Summary";
+        }
+      }
+
+      function enableResize(col, handle) {
+        handle.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          document.body.style.cursor = 'ew-resize';
+
+          const startX = e.clientX;
+          const startWidth = col.offsetWidth;
+          col.classList.add('resizing');
+
+          // Get available space
+          const wrapper = document.getElementById("content-wrapper");
+          const totalWidth = wrapper.clientWidth;
+          const columns = Array.from(wrapper.querySelectorAll(".column"));
+          const otherColumns = columns.filter(c => c !== col);
+
+          // Set minimum widths
+          const minColWidth = 200;
+          const maxWidth = totalWidth - (otherColumns.length * minColWidth) - ((columns.length - 1) * 20);
+
+          function onMouseMove(moveEvent) {
+            const delta = moveEvent.clientX - startX;
+
+            // Calculate new width within constraints
+            const newWidth = Math.max(minColWidth, Math.min(maxWidth, startWidth + delta));
+
+            // Apply the new width
+            col.style.width = newWidth + "px";
+            col.style.flex = "0 0 auto";
+            col.dataset.explicitWidth = "true";
+
+            // Make other columns flexible if needed
+            const fixedColumns = otherColumns.filter(c => c.dataset.explicitWidth);
+            const flexColumns = otherColumns.filter(c => !c.dataset.explicitWidth);
+
+            // If all other columns are fixed, make at least one flexible
+            if (flexColumns.length === 0 && fixedColumns.length > 0) {
+              const lastFixed = fixedColumns[fixedColumns.length - 1];
+              delete lastFixed.dataset.explicitWidth;
+              lastFixed.style.flex = "1";
+              lastFixed.style.width = "";
+            }
+
+            // Make sure flexible columns take remaining space
+            flexColumns.forEach(flexCol => {
+              flexCol.style.flex = "1";
+            });
+          }
+
+          function onMouseUp() {
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+            document.body.style.cursor = '';
+            col.classList.remove('resizing');
+
+            // Final distribution when resize is done
+            distributeColumns();
+          }
+
+          document.addEventListener("mousemove", onMouseMove);
+          document.addEventListener("mouseup", onMouseUp);
+        });
+      }
+
+      // Updates column distribution to always fill width
+      function distributeColumns() {
+        const wrapper = document.getElementById("content-wrapper");
+        const columns = Array.from(wrapper.querySelectorAll(".column"));
+
+        // If no columns, nothing to do
+        if (columns.length === 0) return;
+
+        // Skip complex redistribution for columns being actively resized
+        if (columns.some(col => col.dataset.isResizing)) return;
+
+        // Reset all columns that don't have explicit width
+        columns.forEach(col => {
+          if (!col.dataset.explicitWidth) {
+            col.style.flex = "1";
+            col.style.width = "";
+          }
+        });
+
+        // Count columns with explicit width
+        const fixedColumns = columns.filter(col => col.dataset.explicitWidth);
+        const flexColumns = columns.filter(col => !col.dataset.explicitWidth);
+
+        if (flexColumns.length === 0) {
+          // If all columns have explicit width, convert the last one to flex
+          if (fixedColumns.length > 0) {
+            const lastFixed = fixedColumns[fixedColumns.length - 1];
+            delete lastFixed.dataset.explicitWidth;
+            lastFixed.style.flex = "1";
+            lastFixed.style.width = "";
+          }
+        } else if (fixedColumns.length > 0) {
+          // Calculate remaining space for flex columns
+          const totalWidth = wrapper.clientWidth - 40; // account for padding
+          const totalGapWidth = (columns.length - 1) * 20; // gaps between columns
+          const fixedWidth = fixedColumns.reduce((sum, col) => sum + col.offsetWidth, 0);
+          const remainingWidth = totalWidth - fixedWidth - totalGapWidth;
+
+          // If remaining width is too small for flex columns
+          if (remainingWidth < flexColumns.length * 200) {
+            // We need to free up some space from fixed columns
+            const extraSpaceNeeded = (flexColumns.length * 200) - remainingWidth;
+
+            // Sort fixed columns by width (largest first)
+            const sortedFixed = [...fixedColumns].sort((a, b) =>
+              b.offsetWidth - a.offsetWidth
+            );
+
+            let spaceFreed = 0;
+            for (let i = 0; i < sortedFixed.length && spaceFreed < extraSpaceNeeded; i++) {
+              const col = sortedFixed[i];
+              const currentWidth = col.offsetWidth;
+              const minWidth = 200;
+
+              // Calculate how much this column can give up
+              const maxReduction = Math.max(0, currentWidth - minWidth);
+
+              if (maxReduction > 0) {
+                const reduction = Math.min(maxReduction, extraSpaceNeeded - spaceFreed);
+                const newWidth = currentWidth - reduction;
+
+                if (newWidth <= minWidth) {
+                  // Convert to a flex column if it would be at minimum width
+                  delete col.dataset.explicitWidth;
+                  col.style.flex = "1";
+                  col.style.width = "";
+                } else {
+                  col.style.width = newWidth + "px";
+                }
+
+                spaceFreed += reduction;
+              }
+            }
+
+            // If we can't free enough space, make the largest column flexible
+            if (spaceFreed < extraSpaceNeeded && sortedFixed.length > 0) {
+              const largestCol = sortedFixed[0];
+              delete largestCol.dataset.explicitWidth;
+              largestCol.style.flex = "1";
+              largestCol.style.width = "";
+            }
+
+            // Recalculate
+            distributeColumns();
+          }
+        }
+      }
+
+      function formatSummaryText(summaryText) {
+        if (!summaryText) return "";
+
+        const lines = summaryText.split('\n');
+        const htmlLines = [];
+        let inList = false;
+
+        for (const line of lines) {
+          // Check if line starts with a bullet point (optional whitespace + dash)
+          if (/^\s*-\s+/.test(line)) {
+            // Extract the bullet point content (remove the dash and leading whitespace)
+            const bulletContent = line.replace(/^\s*-\s+/, '').trim();
+
+            if (!inList) {
+              htmlLines.push('<ul>');
+              inList = true;
+            }
+
+            htmlLines.push(`<li>${bulletContent}</li>`);
+          } else {
+            // If we were in a list and this line is not a bullet, close the list
+            if (inList) {
+              htmlLines.push('</ul>');
+              inList = false;
+            }
+
+            // Handle regular text lines - no extra spacing
+            const trimmedLine = line.trim();
+            if (trimmedLine) {
+              htmlLines.push(trimmedLine);
+            }
+          }
+        }
+
+        // Close any remaining open list
+        if (inList) {
+          htmlLines.push('</ul>');
+        }
+
+        return htmlLines.join(' ');
+      }
+
+      function createColumn(type) {
+        const id = "col-" + type + "-" + Date.now();
+        const col = document.createElement("div");
+        col.className = "column";
+        col.id = id;
+
+        // Create header container to be draggable
+        const header = document.createElement("div");
+        header.className = "column-header";
+        header.draggable = true;
+        header.style.cursor = "move";
+
+        const h3 = document.createElement("h3");
+        h3.textContent = getColumnTitle(type);
+        header.appendChild(h3);
+
+        // Add dragstart and dragend to the header instead of column
+        header.addEventListener("dragstart", (e) => {
+          e.dataTransfer.setData("text", id);
+          col.classList.add("dragging");
+        });
+        header.addEventListener("dragend", () => col.classList.remove("dragging"));
+
+        col.appendChild(header);
+
+        const del = document.createElement("button");
+        del.className = "delete-btn";
+        del.innerHTML = `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'><line x1='18' y1='6' x2='6' y2='18' stroke='currentColor' stroke-width='2'/><line x1='6' y1='6' x2='18' y2='18' stroke='currentColor' stroke-width='2'/></svg>`;
+        del.addEventListener("click", () => removeColumn(col));
+        header.appendChild(del);
+
+        const resize = document.createElement("div");
+        resize.className = "resize-handle";
+        col.appendChild(resize);
+
+        const content = document.createElement("div");
+        content.className = "column-content";
+        col.appendChild(content);
+
+        slidesData.forEach((slide, i) => {
+          const item = document.createElement("div");
+          item.className = "column-item";
+          item.dataset.slideIndex = i;
+
+          // Add click handler to highlight and sync this item
+          item.addEventListener('click', function() {
+            const slideIndex = parseInt(this.dataset.slideIndex);
+            if (document.getElementById('sync-toggle').checked) {
+              syncToItem(content, slideIndex);
+            } else {
+              // If sync is disabled, just highlight without scrolling
+              document.querySelectorAll('.column-item.active-item').forEach(el => {
+                el.classList.remove('active-item');
+              });
+
+              // Highlight this and corresponding items
+              document.querySelectorAll(`.column-item[data-slide-index="${slideIndex}"]`).forEach(el => {
+                el.classList.add('active-item');
+              });
+            }
+          });
+
+          const ti = document.createElement("div");
+          ti.className = "time-info";
+          ti.textContent = `(${formatTime(slide.from_sec)} - ${formatTime(slide.to_sec)})`;
+          item.appendChild(ti);
+          let body;
+          if (type === "slides") {
+            body = document.createElement("img");
+            body.alt = `Slide for ${ti.textContent}`;
+            body.src = slide.frame_path;
+            body.onerror = () => {
+              body.alt = "Image not found";
+              body.src = "";
+            };
+          } else {
+            body = document.createElement("div");
+            if (type === "summary") {
+              // Format summary with proper HTML for bullet points
+              body.innerHTML = formatSummaryText(slide.summary);
+            } else {
+              body.textContent =
+                type === "transcribed"
+                  ? slide.transcribed_text
+                  : slide.cleaned_text;
+            }
+          }
+          item.appendChild(body);
+          content.appendChild(item);
+        });
+
+        // Add improved scroll event listener
+        content.addEventListener("scroll", handleScroll, { passive: true });
+
+        enableResize(col, resize);
+        return { col, content };
+      }
+
+      function addColumn(type) {
+        const wrapper = document.getElementById("content-wrapper");
+        const columns = wrapper.querySelectorAll(".column");
+
+        // Check if we already have MAX_COLUMNS
+        if (columns.length >= MAX_COLUMNS) {
+          alert(`Maximum of ${MAX_COLUMNS} columns allowed. Please remove one first.`);
+          return;
+        }
+
+        const { col, content } = createColumn(type);
+        wrapper.appendChild(col);
+        activeColumnContents.push(content);
+
+        // If there are already other columns, sync this new one to their view
+        if (activeColumnContents.length > 1 && document.getElementById('sync-toggle').checked) {
+          // Use the first existing column as reference
+          const firstColumn = activeColumnContents[0];
+          const targetIndex = getMostVisibleItemIndex(firstColumn);
+          // Short delay to let the DOM update
+          setTimeout(() => syncToItem(firstColumn, targetIndex), 50);
+        }
+
+        distributeColumns();
+      }
+
+      function removeColumn(col) {
+        const c = col.querySelector(".column-content");
+        // Cannot directly remove syncScroll since we used an anonymous function
+        // No need to explicitly remove it as the element is being removed from DOM
+        activeColumnContents = activeColumnContents.filter((x) => x !== c);
+        col.remove();
+        distributeColumns();
+      }
+
+      // Add window resize listener to redistribute columns
+      window.addEventListener("resize", distributeColumns);
+
+      document.addEventListener("DOMContentLoaded", () => {
+        const wrapper = document.getElementById("content-wrapper");
+        wrapper.addEventListener("dragover", (e) => e.preventDefault());
+        wrapper.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const id = e.dataTransfer.getData("text");
+          const dragged = document.getElementById(id);
+          const targetHeader = e.target.closest(".column-header");
+          const target = targetHeader ? targetHeader.closest(".column") : e.target.closest(".column");
+          if (target && target !== dragged) {
+            const cols = Array.from(wrapper.children);
+            const ti = cols.indexOf(target),
+              di = cols.indexOf(dragged);
+            if (di < ti) wrapper.insertBefore(dragged, target.nextSibling);
+            else wrapper.insertBefore(dragged, target);
+            distributeColumns();
+          }
+        });
+        document
+          .querySelectorAll("header.controls button[data-type]")
+          .forEach((btn) =>
+            btn.addEventListener("click", () =>
+              addColumn(btn.getAttribute("data-type"))
+            )
+          );
+        if (slidesData.length) addColumn("slides");
+
+        // Add sync toggle listener
+        document.getElementById('sync-toggle').addEventListener('change', function() {
+          // If turning sync back on, immediately align columns
+          if (this.checked && activeColumnContents.length > 0) {
+            const firstColumn = activeColumnContents[0];
+            const targetIndex = getMostVisibleItemIndex(firstColumn);
+            syncToItem(firstColumn, targetIndex);
+          }
+        });
+
+        // Create a button to force sync all columns to current selection
+        addSyncButton();
+        addVisualIndicators();
+      });
+
+      // Create a button to force sync all columns to current selection
+      function addSyncButton() {
+        const syncNow = document.createElement('button');
+        syncNow.textContent = "Align Now";
+        syncNow.id = "sync-now";
+        syncNow.style.marginLeft = "10px";
+
+        syncNow.addEventListener('click', () => {
+          // Find first column and sync based on it
+          if (activeColumnContents.length > 0) {
+            const firstColumn = activeColumnContents[0];
+            const targetIndex = getMostVisibleItemIndex(firstColumn);
+            syncToItem(firstColumn, targetIndex);
+          }
+        });
+
+        document.querySelector('.sync-control').appendChild(syncNow);
+      }
+
+      // Add visual indicators for corresponding items
+      function addVisualIndicators() {
+        const style = document.createElement('style');
+        style.textContent = `
+          .column-item {
+            position: relative;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+          }
+          .column-item.active-item {
+            border-left-color: #0d6efd;
+            background-color: rgba(13, 110, 253, 0.05);
+          }
+          .column-item:hover {
+            border-left-color: #0d6efd;
+          }
+          .column-content {
+            scroll-behavior: auto; /* We'll handle smooth scrolling in JS */
+          }
+          #sync-now {
+            padding: 8px 12px;
+            background-color: var(--border);
+            color: var(--text);
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+          }
+          #sync-now:hover {
+            background-color: var(--muted);
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Determine which item is most visible in the viewport
+      function getMostVisibleItemIndex(container) {
+        const items = Array.from(container.querySelectorAll('.column-item'));
+        if (!items.length) return 0;
+
+        const containerRect = container.getBoundingClientRect();
+        const containerTop = containerRect.top;
+        const containerHeight = containerRect.height;
+        const visibleItems = items.map(item => {
+          const rect = item.getBoundingClientRect();
+          // Calculate how much of the item is visible
+          const visibleTop = Math.max(rect.top, containerTop);
+          const visibleBottom = Math.min(rect.bottom, containerTop + containerHeight);
+          const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+          return {
+            index: parseInt(item.dataset.slideIndex),
+            visibility: visibleHeight / rect.height
+          };
+        });
+
+        // Find the item with highest visibility
+        const mostVisible = visibleItems.reduce((prev, current) =>
+          current.visibility > prev.visibility ? current : prev,
+          { index: 0, visibility: 0 }
+        );
+
+        return mostVisible.index;
+      }
+    </script>
+  </body>
+</html>

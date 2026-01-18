@@ -1,0 +1,136 @@
+image: python:3.11
+
+stages:
+  - lint
+  - security
+  - test
+  - build
+  - docs
+  - pages
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  POETRY_VIRTUALENVS_CREATE: "true"
+  POETRY_VIRTUALENVS_IN_PROJECT: "true"
+
+cache:
+  paths:
+    - .cache/pip
+    - .venv
+
+.default: &poetry_install
+  before_script:
+    - pip install --upgrade pip
+    - pip install "poetry>=2.0"
+    - poetry install --with dev --no-interaction --no-ansi
+
+############################
+# Lint / Type / Complexity
+############################
+lint:
+  stage: lint
+  <<: *poetry_install
+  script:
+    - poetry run pre-commit run --all-files --show-diff-on-failure
+    - poetry run pyright
+  artifacts:
+    when: always
+    expire_in: 1 day
+  interruptible: true
+
+############################
+# Security (Bandit)
+############################
+security:
+  stage: security
+  <<: *poetry_install
+  script:
+    - poetry run bandit -r -c pyproject.toml src/talk_to_text
+    # TODO: add pip audit
+  artifacts:
+    when: always
+    expire_in: 1 day
+  interruptible: true
+
+############################
+# Tests, Runtime-types, Coverage
+############################
+test:
+  stage: test
+  <<: *poetry_install
+  script:
+    - poetry run pytest -q --typeguard-packages=talk_to_text --cov=src/talk_to_text --cov-report=xml --cov-report=term-missing --hypothesis-profile=ci
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+  artifacts:
+    when: always
+    reports:
+      junit: pytest_junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    expire_in: 1 week
+  parallel: 1
+  interruptible: true
+
+############################
+# Build wheel + sdist
+############################
+build-wheel:
+  stage: build
+  <<: *poetry_install
+  script:
+    - poetry build
+  artifacts:
+    paths:
+      - dist/*.whl
+      - dist/*.tar.gz
+    expire_in: 2 weeks
+  needs: ["test"]
+
+############################
+# Build single-file executable
+############################
+build-exe:
+  stage: build
+  <<: *poetry_install
+  script:
+    - pip install pyinstaller==6.5
+    - pyinstaller src/talk_to_text/__main__.py --onefile --name talk_to_text
+    - ls -l dist
+  artifacts:
+    paths:
+      - dist/talk_to_text   # Linux ELF binary
+    expire_in: 2 weeks
+  needs: ["test"]
+
+############################
+# Build documentation
+############################
+docs:
+  stage: docs
+  <<: *poetry_install
+  script:
+    - pip install mkdocs-material==9.5 pdoc3==0.10.0
+    # API reference
+    - pdoc src/talk_to_text -o docs/api
+    # Static site
+    - mkdocs build --strict
+  artifacts:
+    paths:
+      - site
+    expire_in: 1 week
+  needs: ["test"]
+
+############################
+# Publish docs to GitLab Pages
+############################
+pages:
+  stage: pages
+  script:
+    - mv site public
+  artifacts:
+    paths:
+      - public
+  needs: ["docs"]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
